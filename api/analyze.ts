@@ -130,9 +130,16 @@ export async function analyzeFoodOnServer(
     );
   }
 
-  const primaryModel = cleanEnvValue(env.model) || 'gemini-flash-latest';
+  const primaryModel = cleanEnvValue(env.model) || 'gemini-3.5-flash-lite';
   const modelsToTry = Array.from(
-    new Set([primaryModel, 'gemini-flash-latest', 'gemini-flash-lite-latest'])
+    new Set([
+      primaryModel,
+      'gemini-3.5-flash-lite',
+      'gemini-flash-lite-latest',
+      'gemini-3.1-flash-lite',
+      'gemini-3.5-flash',
+      'gemini-flash-latest',
+    ])
   );
 
   let parts: Record<string, unknown>[];
@@ -359,7 +366,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const result = await analyzeFoodOnServer(payload, {
       apiKey: process.env.GEMINI_API_KEY,
-      model: process.env.GEMINI_MODEL || 'gemini-flash-latest',
+      model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
     });
 
     res.status(200).json(result);
