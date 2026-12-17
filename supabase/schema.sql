@@ -8,6 +8,12 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   first_name text,
   last_name text,
+  gender text,                        -- 'male' | 'female'
+  age integer,
+  height_cm integer,
+  weight_kg numeric(5,1),
+  target_weight_kg numeric(5,1),
+  activity_level text,                -- 'sedentary' | 'light' | 'moderate' | 'active'
   daily_calorie_goal integer not null default 2100,
   protein_goal_g integer not null default 140,
   carbs_goal_g integer not null default 220,

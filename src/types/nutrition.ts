@@ -31,12 +31,20 @@ export interface Meal {
 }
 
 export type ThemeMode = 'system' | 'light' | 'dark';
+export type Gender = 'male' | 'female';
+export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active';
 
 export interface UserSettings {
   dailyCalorieGoal: number;
   proteinGoalG: number;
   carbsGoalG: number;
   fatGoalG: number;
+  gender?: Gender;
+  age?: number;
+  heightCm?: number;
+  weightKg?: number;
+  targetWeightKg?: number;
+  activityLevel?: ActivityLevel;
   supabaseUrl: string;
   supabaseAnonKey: string;
   theme: ThemeMode;

@@ -267,17 +267,32 @@ export async function fetchCloudProfile(
 ): Promise<Partial<UserSettings> | null> {
   const { data, error } = await client
     .from('profiles')
-    .select('daily_calorie_goal, protein_goal_g, carbs_goal_g, fat_goal_g, theme')
+    .select('*')
     .eq('id', userId)
     .maybeSingle();
 
   if (error || !data) return null;
+  const row = data as Record<string, unknown>;
   return {
-    dailyCalorieGoal: Number(data.daily_calorie_goal) || 2100,
-    proteinGoalG: Number(data.protein_goal_g) || 140,
-    carbsGoalG: Number(data.carbs_goal_g) || 220,
-    fatGoalG: Number(data.fat_goal_g) || 70,
-    theme: (data.theme as UserSettings['theme']) || 'system',
+    dailyCalorieGoal: Number(row.daily_calorie_goal) || 2100,
+    proteinGoalG: Number(row.protein_goal_g) || 140,
+    carbsGoalG: Number(row.carbs_goal_g) || 220,
+    fatGoalG: Number(row.fat_goal_g) || 70,
+    gender:
+      row.gender === 'male' || row.gender === 'female' ? row.gender : undefined,
+    age: row.age != null ? Number(row.age) : undefined,
+    heightCm: row.height_cm != null ? Number(row.height_cm) : undefined,
+    weightKg: row.weight_kg != null ? Number(row.weight_kg) : undefined,
+    targetWeightKg:
+      row.target_weight_kg != null ? Number(row.target_weight_kg) : undefined,
+    activityLevel:
+      row.activity_level === 'sedentary' ||
+      row.activity_level === 'light' ||
+      row.activity_level === 'moderate' ||
+      row.activity_level === 'active'
+        ? row.activity_level
+        : undefined,
+    theme: (row.theme as UserSettings['theme']) || 'system',
   };
 }
 
@@ -286,17 +301,38 @@ export async function upsertCloudProfile(
   userId: string,
   settings: UserSettings
 ): Promise<void> {
-  const { error } = await client.from('profiles').upsert(
-    {
-      id: userId,
-      daily_calorie_goal: settings.dailyCalorieGoal,
-      protein_goal_g: settings.proteinGoalG,
-      carbs_goal_g: settings.carbsGoalG,
-      fat_goal_g: settings.fatGoalG,
-      theme: settings.theme,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'id' }
-  );
-  if (error) throw new Error(`Chyba ukladania cieľov do cloudu: ${error.message}`);
+  const basePayload = {
+    id: userId,
+    daily_calorie_goal: settings.dailyCalorieGoal,
+    protein_goal_g: settings.proteinGoalG,
+    carbs_goal_g: settings.carbsGoalG,
+    fat_goal_g: settings.fatGoalG,
+    theme: settings.theme,
+    updated_at: new Date().toISOString(),
+  };
+
+  const fullPayload = {
+    ...basePayload,
+    gender: settings.gender ?? null,
+    age: settings.age ?? null,
+    height_cm: settings.heightCm ?? null,
+    weight_kg: settings.weightKg ?? null,
+    target_weight_kg: settings.targetWeightKg ?? null,
+    activity_level: settings.activityLevel ?? null,
+  };
+
+  const { error } = await client
+    .from('profiles')
+    .upsert(fullPayload, { onConflict: 'id' });
+
+  if (error) {
+    // Graceful fallback if body-profile columns have not been migrated in Supabase yet
+    if (error.message.toLowerCase().includes('column')) {
+      const { error: fallbackErr } = await client
+        .from('profiles')
+        .upsert(basePayload, { onConflict: 'id' });
+      if (!fallbackErr) return;
+    }
+    throw new Error(`Chyba ukladania cieľov do cloudu: ${error.message}`);
+  }
 }

@@ -1,6 +1,5 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import {
-  Calculator,
   Check,
   Cloud,
   Download,
@@ -9,6 +8,7 @@ import {
   Monitor,
   Moon,
   RefreshCw,
+  Scale,
   Share,
   Smartphone,
   Sun,
@@ -17,7 +17,9 @@ import {
   User,
 } from 'lucide-react';
 import type {
+  ActivityLevel,
   CloudUser,
+  Gender,
   Meal,
   SyncState,
   ThemeMode,
@@ -25,9 +27,9 @@ import type {
 } from '../types/nutrition';
 import {
   calculateMacroGoalsFromCalories,
-  calculateRecommendedCalories,
+  calculateRecommendedPlan,
   formatKcal,
-  type BmrInput,
+  round1,
 } from '../utils/nutrition';
 
 interface SettingsViewProps {
@@ -57,19 +59,64 @@ export function SettingsView({
   onImportMeals,
   onShowToast,
 }: SettingsViewProps) {
-  const [showCalculator, setShowCalculator] = useState(false);
-  const [bmr, setBmr] = useState<BmrInput>({
-    gender: 'male',
-    age: 28,
-    heightCm: 178,
-    weightKg: 78,
-    activity: 'moderate',
-    goal: 'maintain',
-  });
-
   const importInputRef = useRef<HTMLInputElement>(null);
 
-  const recommendedKcal = calculateRecommendedCalories(bmr);
+  const gender: Gender = settings.gender ?? 'male';
+  const age = settings.age ?? 28;
+  const heightCm = settings.heightCm ?? 178;
+  const weightKg = settings.weightKg ?? 78;
+  const targetWeightKg = settings.targetWeightKg ?? weightKg;
+  const activityLevel: ActivityLevel = settings.activityLevel ?? 'moderate';
+
+  const hasBodyProfile = Boolean(
+    settings.age && settings.heightCm && settings.weightKg
+  );
+
+  const recommendedPlan = calculateRecommendedPlan({
+    gender,
+    age,
+    heightCm,
+    weightKg,
+    targetWeightKg,
+    activity: activityLevel,
+  });
+
+  const weightDiff = round1(targetWeightKg - weightKg);
+  const goalBadge =
+    recommendedPlan.goal === 'lose'
+      ? {
+          text: `Cieľ: schudnúť ${Math.abs(weightDiff)} kg`,
+          classes:
+            'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400',
+        }
+      : recommendedPlan.goal === 'gain'
+        ? {
+            text: `Cieľ: pribrať +${Math.abs(weightDiff)} kg`,
+            classes: 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400',
+          }
+        : {
+            text: 'Cieľ: udržiavať váhu',
+            classes:
+              'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300',
+          };
+
+  const handleApplyRecommendedPlan = () => {
+    onUpdateSettings({
+      gender,
+      age,
+      heightCm,
+      weightKg,
+      targetWeightKg,
+      activityLevel,
+      dailyCalorieGoal: recommendedPlan.dailyCalorieGoal,
+      proteinGoalG: recommendedPlan.proteinGoalG,
+      carbsGoalG: recommendedPlan.carbsGoalG,
+      fatGoalG: recommendedPlan.fatGoalG,
+    });
+    onShowToast(
+      `Plán nastavený: ${formatKcal(recommendedPlan.dailyCalorieGoal)} kcal · B ${recommendedPlan.proteinGoalG}g`
+    );
+  };
 
   const handleCalorieChange = (newCalories: number) => {
     const safe = Math.max(1000, Math.min(6000, Math.round(newCalories)));
@@ -96,6 +143,12 @@ export function SettingsView({
         proteinGoalG: settings.proteinGoalG,
         carbsGoalG: settings.carbsGoalG,
         fatGoalG: settings.fatGoalG,
+        gender: settings.gender,
+        age: settings.age,
+        heightCm: settings.heightCm,
+        weightKg: settings.weightKg,
+        targetWeightKg: settings.targetWeightKg,
+        activityLevel: settings.activityLevel,
       },
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -201,30 +254,218 @@ export function SettingsView({
         )}
       </section>
 
-      {/* 2. Daily Calorie & Macro Goal */}
-      <section className="bg-white dark:bg-[#171A21] rounded-3xl p-4 shadow-xs border border-slate-200/70 dark:border-slate-800/80 space-y-4">
-        <div className="flex items-center justify-between">
+      {/* 2. Personal Body Profile & Target Weight (Saved & Synced) */}
+      <section className="bg-white dark:bg-[#171A21] rounded-3xl p-4 shadow-xs border border-slate-200/70 dark:border-slate-800/80 space-y-3.5">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-              <Target className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-2xl bg-blue-500/12 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+              <Scale className="w-5 h-5" />
             </div>
             <div>
               <h2 className="font-bold text-base text-slate-900 dark:text-white">
-                Denný cieľ kalórií
+                Telesné údaje a cieľová váha
               </h2>
               <p className="text-xs text-slate-500">
-                Nastav si svoj požadovaný denný príjem
+                Ukladá sa k profilu pre presný výpočet kalórií a bielkovín
               </p>
             </div>
           </div>
+        </div>
+
+        {/* Gender selector */}
+        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={() => setShowCalculator((s) => !s)}
-            className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 active:scale-95 transition"
+            onClick={() => onUpdateSettings({ gender: 'male' })}
+            className={`py-2.5 rounded-xl text-xs font-semibold border transition ${
+              gender === 'male'
+                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+            }`}
           >
-            <Calculator className="w-3.5 h-3.5" />
-            Kalkulačka
+            Muž
           </button>
+          <button
+            type="button"
+            onClick={() => onUpdateSettings({ gender: 'female' })}
+            className={`py-2.5 rounded-xl text-xs font-semibold border transition ${
+              gender === 'female'
+                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+            }`}
+          >
+            Žena
+          </button>
+        </div>
+
+        {/* Age & Height */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <label className="block">
+            <span className="text-[11px] font-medium text-slate-500 block mb-1">
+              Vek (roky)
+            </span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={12}
+              max={110}
+              value={settings.age ?? ''}
+              placeholder="28"
+              onChange={(e) => {
+                const v = parseInt(e.target.value, 10);
+                onUpdateSettings({ age: Number.isNaN(v) ? undefined : v });
+              }}
+              className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-semibold tabular-nums"
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-[11px] font-medium text-slate-500 block mb-1">
+              Výška (cm)
+            </span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={100}
+              max={240}
+              value={settings.heightCm ?? ''}
+              placeholder="178"
+              onChange={(e) => {
+                const v = parseInt(e.target.value, 10);
+                onUpdateSettings({ heightCm: Number.isNaN(v) ? undefined : v });
+              }}
+              className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-semibold tabular-nums"
+            />
+          </label>
+        </div>
+
+        {/* Current Weight & Target Weight */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <label className="block">
+            <span className="text-[11px] font-medium text-slate-500 block mb-1">
+              Aktuálna váha (kg)
+            </span>
+            <input
+              type="number"
+              inputMode="decimal"
+              step="0.5"
+              min={30}
+              max={250}
+              value={settings.weightKg ?? ''}
+              placeholder="78"
+              onChange={(e) => {
+                const v = parseFloat(e.target.value);
+                onUpdateSettings({ weightKg: Number.isNaN(v) ? undefined : v });
+              }}
+              className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-semibold tabular-nums"
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 block mb-1">
+              Cieľová váha (kg)
+            </span>
+            <input
+              type="number"
+              inputMode="decimal"
+              step="0.5"
+              min={30}
+              max={250}
+              value={settings.targetWeightKg ?? ''}
+              placeholder="72"
+              onChange={(e) => {
+                const v = parseFloat(e.target.value);
+                onUpdateSettings({
+                  targetWeightKg: Number.isNaN(v) ? undefined : v,
+                });
+              }}
+              className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-emerald-500/40 text-sm font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+            />
+          </label>
+        </div>
+
+        {/* Activity Level */}
+        <label className="block">
+          <span className="text-[11px] font-medium text-slate-500 block mb-1">
+            Úroveň fyzickej aktivity
+          </span>
+          <select
+            value={activityLevel}
+            onChange={(e) =>
+              onUpdateSettings({ activityLevel: e.target.value as ActivityLevel })
+            }
+            className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-medium"
+          >
+            <option value="sedentary">Sedavé zamestnanie (minimum pohybu)</option>
+            <option value="light">Ľahká aktivita (1–3× týždenne)</option>
+            <option value="moderate">Stredná aktivita (3–5× týždenne)</option>
+            <option value="active">Vysoká aktivita (6–7× týždenne)</option>
+          </select>
+        </label>
+
+        {/* Smart Summary & 1-click Apply Recommended Plan */}
+        <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 p-3.5 space-y-2.5 border border-slate-200/70 dark:border-slate-700/70">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              {hasBodyProfile ? 'Tvoj odporúčaný denný plán' : 'Ukážkový výpočet (doplň údaje vyššie)'}
+            </span>
+            <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${goalBadge.classes}`}>
+              {goalBadge.text}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-4 gap-1.5 text-center tabular-nums">
+            <div className="rounded-xl bg-white dark:bg-slate-900 py-1.5 px-1 border border-slate-200/60 dark:border-slate-700/60">
+              <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                {formatKcal(recommendedPlan.dailyCalorieGoal)}
+              </div>
+              <div className="text-[10px] text-slate-400">kcal</div>
+            </div>
+            <div className="rounded-xl bg-white dark:bg-slate-900 py-1.5 px-1 border border-slate-200/60 dark:border-slate-700/60">
+              <div className="text-sm font-bold text-blue-600 dark:text-blue-400">
+                {recommendedPlan.proteinGoalG}g
+              </div>
+              <div className="text-[10px] text-slate-400">Bielk.</div>
+            </div>
+            <div className="rounded-xl bg-white dark:bg-slate-900 py-1.5 px-1 border border-slate-200/60 dark:border-slate-700/60">
+              <div className="text-sm font-bold text-amber-600 dark:text-amber-400">
+                {recommendedPlan.carbsGoalG}g
+              </div>
+              <div className="text-[10px] text-slate-400">Sach.</div>
+            </div>
+            <div className="rounded-xl bg-white dark:bg-slate-900 py-1.5 px-1 border border-slate-200/60 dark:border-slate-700/60">
+              <div className="text-sm font-bold text-rose-600 dark:text-rose-400">
+                {recommendedPlan.fatGoalG}g
+              </div>
+              <div className="text-[10px] text-slate-400">Tuky</div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleApplyRecommendedPlan}
+            className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
+          >
+            <Check className="w-4 h-4" />
+            Použiť vypočítané kalórie a makrá
+          </button>
+        </div>
+      </section>
+
+      {/* 3. Daily Calorie & Macro Goal (Manual fine-tuning) */}
+      <section className="bg-white dark:bg-[#171A21] rounded-3xl p-4 shadow-xs border border-slate-200/70 dark:border-slate-800/80 space-y-4">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <Target className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="font-bold text-base text-slate-900 dark:text-white">
+              Denný cieľ kalórií a makier
+            </h2>
+            <p className="text-xs text-slate-500">
+              Kedykoľvek si ich môžeš doladiť aj ručne
+            </p>
+          </div>
         </div>
 
         {/* Calorie Slider + Exact Input */}
@@ -265,119 +506,6 @@ export function SettingsView({
             <span>4 000 kcal</span>
           </div>
         </div>
-
-        {/* Optional BMR/TDEE Calculator */}
-        {showCalculator && (
-          <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 p-3.5 space-y-3 border border-slate-200/70 dark:border-slate-700/70">
-            <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
-              Výpočet odporúčaného príjmu (Mifflin-St Jeor)
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setBmr({ ...bmr, gender: 'male' })}
-                className={`py-2 rounded-xl text-xs font-semibold border ${
-                  bmr.gender === 'male'
-                    ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
-                }`}
-              >
-                Muž
-              </button>
-              <button
-                type="button"
-                onClick={() => setBmr({ ...bmr, gender: 'female' })}
-                className={`py-2 rounded-xl text-xs font-semibold border ${
-                  bmr.gender === 'female'
-                    ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
-                }`}
-              >
-                Žena
-              </button>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              <label className="block">
-                <span className="text-[10px] text-slate-400 block mb-1">Vek</span>
-                <input
-                  type="number"
-                  value={bmr.age}
-                  onChange={(e) => setBmr({ ...bmr, age: Number(e.target.value) || 25 })}
-                  className="w-full px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm tabular-nums"
-                />
-              </label>
-              <label className="block">
-                <span className="text-[10px] text-slate-400 block mb-1">Výška (cm)</span>
-                <input
-                  type="number"
-                  value={bmr.heightCm}
-                  onChange={(e) =>
-                    setBmr({ ...bmr, heightCm: Number(e.target.value) || 175 })
-                  }
-                  className="w-full px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm tabular-nums"
-                />
-              </label>
-              <label className="block">
-                <span className="text-[10px] text-slate-400 block mb-1">Váha (kg)</span>
-                <input
-                  type="number"
-                  value={bmr.weightKg}
-                  onChange={(e) =>
-                    setBmr({ ...bmr, weightKg: Number(e.target.value) || 75 })
-                  }
-                  className="w-full px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm tabular-nums"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <label className="block">
-                <span className="text-[10px] text-slate-400 block mb-1">Aktivita</span>
-                <select
-                  value={bmr.activity}
-                  onChange={(e) =>
-                    setBmr({ ...bmr, activity: e.target.value as BmrInput['activity'] })
-                  }
-                  className="w-full px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium"
-                >
-                  <option value="sedentary">Sedavé zamestnanie</option>
-                  <option value="light">Ľahký pohyb (1-3×/týž.)</option>
-                  <option value="moderate">Stredná aktivita (3-5×)</option>
-                  <option value="active">Vysoká aktivita (6-7×)</option>
-                </select>
-              </label>
-              <label className="block">
-                <span className="text-[10px] text-slate-400 block mb-1">Cieľ</span>
-                <select
-                  value={bmr.goal}
-                  onChange={(e) =>
-                    setBmr({ ...bmr, goal: e.target.value as BmrInput['goal'] })
-                  }
-                  className="w-full px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium"
-                >
-                  <option value="lose">Chudnutie (-400 kcal)</option>
-                  <option value="maintain">Udržiavanie váhy</option>
-                  <option value="gain">Naberanie (+300 kcal)</option>
-                </select>
-              </label>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                handleCalorieChange(recommendedKcal);
-                setShowCalculator(false);
-                onShowToast(`Denný cieľ nastavený na ${formatKcal(recommendedKcal)} kcal`);
-              }}
-              className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
-            >
-              <Check className="w-4 h-4" />
-              Použiť odporúčaných {formatKcal(recommendedKcal)} kcal / deň
-            </button>
-          </div>
-        )}
 
         {/* Macro Goals */}
         <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
@@ -452,7 +580,7 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* 3. Appearance & Backup */}
+      {/* 4. Appearance & Backup */}
       <section className="bg-white dark:bg-[#171A21] rounded-3xl p-4 shadow-xs border border-slate-200/70 dark:border-slate-800/80 space-y-4">
         <div>
           <span className="text-xs font-semibold text-slate-500 block mb-2">
@@ -518,7 +646,7 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* 4. iPhone PWA Install Guide */}
+      {/* 5. iPhone PWA Install Guide */}
       <section className="bg-white dark:bg-[#171A21] rounded-3xl p-4 shadow-xs border border-slate-200/70 dark:border-slate-800/80 space-y-2.5">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">

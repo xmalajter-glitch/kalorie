@@ -150,6 +150,12 @@ export function useAppState() {
             proteinGoalG: cloudProfile.proteinGoalG ?? prev.proteinGoalG,
             carbsGoalG: cloudProfile.carbsGoalG ?? prev.carbsGoalG,
             fatGoalG: cloudProfile.fatGoalG ?? prev.fatGoalG,
+            gender: cloudProfile.gender ?? prev.gender,
+            age: cloudProfile.age ?? prev.age,
+            heightCm: cloudProfile.heightCm ?? prev.heightCm,
+            weightKg: cloudProfile.weightKg ?? prev.weightKg,
+            targetWeightKg: cloudProfile.targetWeightKg ?? prev.targetWeightKg,
+            activityLevel: cloudProfile.activityLevel ?? prev.activityLevel,
             theme: cloudProfile.theme ?? prev.theme,
           }));
         } else {
@@ -301,6 +307,12 @@ export function useAppState() {
           'proteinGoalG' in patch ||
           'carbsGoalG' in patch ||
           'fatGoalG' in patch ||
+          'gender' in patch ||
+          'age' in patch ||
+          'heightCm' in patch ||
+          'weightKg' in patch ||
+          'targetWeightKg' in patch ||
+          'activityLevel' in patch ||
           'theme' in patch;
 
         if (hasProfileChange) {

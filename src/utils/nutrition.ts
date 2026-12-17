@@ -96,8 +96,20 @@ export interface BmrInput {
   age: number;
   heightCm: number;
   weightKg: number;
+  targetWeightKg?: number;
   activity: 'sedentary' | 'light' | 'moderate' | 'active';
-  goal: 'lose' | 'maintain' | 'gain';
+  goal?: 'lose' | 'maintain' | 'gain';
+}
+
+export function inferWeightGoal(
+  weightKg?: number,
+  targetWeightKg?: number
+): 'lose' | 'maintain' | 'gain' {
+  if (!weightKg || !targetWeightKg) return 'maintain';
+  const diff = targetWeightKg - weightKg;
+  if (diff <= -0.5) return 'lose';
+  if (diff >= 0.5) return 'gain';
+  return 'maintain';
 }
 
 export function calculateRecommendedCalories(input: BmrInput): number {
@@ -116,10 +128,65 @@ export function calculateRecommendedCalories(input: BmrInput): number {
   }[input.activity];
 
   const tdee = bmr * multiplier;
+  const resolvedGoal =
+    input.goal ?? inferWeightGoal(input.weightKg, input.targetWeightKg);
+
   const adjusted =
-    input.goal === 'lose' ? tdee - 400 : input.goal === 'gain' ? tdee + 300 : tdee;
+    resolvedGoal === 'lose'
+      ? tdee - 400
+      : resolvedGoal === 'gain'
+        ? tdee + 300
+        : tdee;
 
   return Math.max(1200, Math.round(adjusted / 50) * 50);
+}
+
+/**
+ * Computes daily calorie & macro goals using Mifflin-St Jeor + body-weight-based
+ * protein/fat recommendations (ISSN / clinical nutrition guidelines).
+ */
+export function calculateRecommendedPlan(input: BmrInput): {
+  dailyCalorieGoal: number;
+  proteinGoalG: number;
+  carbsGoalG: number;
+  fatGoalG: number;
+  goal: 'lose' | 'maintain' | 'gain';
+} {
+  const goal = input.goal ?? inferWeightGoal(input.weightKg, input.targetWeightKg);
+  const dailyCalorieGoal = calculateRecommendedCalories({ ...input, goal });
+
+  // Reference weight for protein (prevent extreme overestimation at very high BMI)
+  const refWeight =
+    input.targetWeightKg && goal === 'lose'
+      ? Math.min(input.weightKg, input.targetWeightKg + (input.weightKg - input.targetWeightKg) * 0.4)
+      : input.weightKg;
+
+  const proteinPerKg = goal === 'maintain' ? 1.6 : 1.8;
+  const proteinGoalG = Math.max(
+    60,
+    Math.min(Math.round(refWeight * proteinPerKg), Math.round((dailyCalorieGoal * 0.4) / 4))
+  );
+
+  // Healthy fats: ~28% of calories, minimum ~0.75 g/kg
+  const fatGoalG = Math.max(
+    Math.round(refWeight * 0.75),
+    Math.round((dailyCalorieGoal * 0.28) / 9)
+  );
+
+  // Remaining calories go to carbohydrates
+  const remainingKcal = Math.max(
+    200,
+    dailyCalorieGoal - proteinGoalG * 4 - fatGoalG * 9
+  );
+  const carbsGoalG = Math.round(remainingKcal / 4);
+
+  return {
+    dailyCalorieGoal,
+    proteinGoalG,
+    carbsGoalG,
+    fatGoalG,
+    goal,
+  };
 }
 
 export function formatKcal(n: number): string {
