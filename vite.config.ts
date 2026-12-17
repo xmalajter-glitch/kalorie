@@ -5,7 +5,7 @@ import {
   analyzeFoodOnServer,
   AnalyzeHttpError,
   type AnalyzeRequestPayload,
-} from './server/geminiAnalyze';
+} from './api/analyze';
 
 function kalorikLocalApiPlugin(env: Record<string, string>): Plugin {
   const registerMiddleware = (middlewares: Connect.Server) => {
