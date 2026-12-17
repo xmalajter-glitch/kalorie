@@ -25,11 +25,19 @@ async function callAnalyzeApi(
     body: JSON.stringify(body),
   });
 
+  const rawText = await response.text();
   let data: ServerAnalyzeResponse;
   try {
-    data = (await response.json()) as ServerAnalyzeResponse;
+    data = JSON.parse(rawText) as ServerAnalyzeResponse;
   } catch {
-    throw new Error('Server nevrátil platnú odpoveď. Skús to prosím znova.');
+    if (response.status === 504) {
+      throw new Error(
+        'AI analýza trvala príliš dlho (HTTP 504). Skús to prosím ešte raz.'
+      );
+    }
+    throw new Error(
+      `Server vrátil neočakávanú odpoveď (HTTP ${response.status}). Skús to prosím znova.`
+    );
   }
 
   if (!response.ok) {

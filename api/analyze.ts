@@ -179,21 +179,35 @@ export async function analyzeFoodOnServer(
       model
     )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-    const attempt = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: SYSTEM_INSTRUCTIONS }],
-        },
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: 'application/json',
-          responseSchema: RESPONSE_SCHEMA,
-        },
-      }),
-    });
+    const makeRequest = (includeThinkingConfig: boolean) => {
+      const generationConfig: Record<string, unknown> = {
+        temperature: 0.2,
+        responseMimeType: 'application/json',
+        responseSchema: RESPONSE_SCHEMA,
+      };
+      if (includeThinkingConfig) {
+        generationConfig.thinkingConfig = { thinkingLevel: 'minimal' };
+      }
+
+      return fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: SYSTEM_INSTRUCTIONS }],
+          },
+          contents: [{ role: 'user', parts }],
+          generationConfig,
+        }),
+      });
+    };
+
+    let attempt = await makeRequest(true);
+
+    // If a specific model rejects thinkingLevel, retry immediately without thinkingConfig
+    if (attempt.status === 400) {
+      attempt = await makeRequest(false);
+    }
 
     if (attempt.ok) {
       response = attempt;
