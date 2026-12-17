@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#10B981" />
+      <stop offset="55%" stop-color="#059669" />
+      <stop offset="100%" stop-color="#047857" />
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98" />
+      <stop offset="100%" stop-color="#D1FAE5" stop-opacity="0.95" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)" />
+  <!-- Scanner corners -->
+  <path d="M126 178 V142 Q126 126 142 126 H178" fill="none" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round" opacity="0.9" />
+  <path d="M334 126 H370 Q386 126 386 142 V178" fill="none" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round" opacity="0.9" />
+  <path d="M126 334 V370 Q126 386 142 386 H178" fill="none" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round" opacity="0.9" />
+  <path d="M386 334 V370 Q386 386 370 386 H334" fill="none" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round" opacity="0.9" />
+  <!-- Plate / Bowl & Leaf icon -->
+  <circle cx="256" cy="264" r="92" fill="none" stroke="url(#ring)" stroke-width="22" />
+  <circle cx="256" cy="264" r="46" fill="#FFFFFF" opacity="0.96" />
+  <!-- Leaf accent -->
+  <path d="M256 172 C256 130 296 108 326 120 C318 156 292 178 256 172 Z" fill="#A7F3D0" />
+  <!-- Subtle sparkle -->
+  <circle cx="256" cy="264" r="14" fill="#059669" />
+</svg>
