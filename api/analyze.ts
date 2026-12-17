@@ -110,6 +110,11 @@ export class AnalyzeHttpError extends Error {
   }
 }
 
+function cleanEnvValue(value?: string): string {
+  if (!value) return '';
+  return value.trim().replace(/^["']+|["']+$/g, '').trim();
+}
+
 export async function analyzeFoodOnServer(
   payload: AnalyzeRequestPayload,
   env: {
@@ -117,7 +122,7 @@ export async function analyzeFoodOnServer(
     model?: string;
   }
 ): Promise<ServerAnalysisResult> {
-  const apiKey = env.apiKey?.trim();
+  const apiKey = cleanEnvValue(env.apiKey);
   if (!apiKey) {
     throw new AnalyzeHttpError(
       503,
@@ -125,7 +130,10 @@ export async function analyzeFoodOnServer(
     );
   }
 
-  const model = env.model?.trim() || 'gemini-flash-latest';
+  const primaryModel = cleanEnvValue(env.model) || 'gemini-flash-latest';
+  const modelsToTry = Array.from(
+    new Set([primaryModel, 'gemini-flash-latest', 'gemini-flash-lite-latest'])
+  );
 
   let parts: Record<string, unknown>[];
   if (payload.mode === 'photo') {
@@ -162,36 +170,69 @@ export async function analyzeFoodOnServer(
     throw new AnalyzeHttpError(400, 'Neplatný režim analýzy.');
   }
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  let response: Response | null = null;
+  let lastErrorStatus = 502;
+  let lastErrorDetail = '';
 
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: {
-        parts: [{ text: SYSTEM_INSTRUCTIONS }],
-      },
-      contents: [{ role: 'user', parts }],
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: 'application/json',
-        responseSchema: RESPONSE_SCHEMA,
-      },
-    }),
-  });
+  for (const model of modelsToTry) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-  if (!response.ok) {
-    if (response.status === 429) {
+    const attempt = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: SYSTEM_INSTRUCTIONS }],
+        },
+        contents: [{ role: 'user', parts }],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: 'application/json',
+          responseSchema: RESPONSE_SCHEMA,
+        },
+      }),
+    });
+
+    if (attempt.ok) {
+      response = attempt;
+      break;
+    }
+
+    lastErrorStatus = attempt.status;
+    try {
+      const errJson = (await attempt.json()) as {
+        error?: { message?: string; status?: string };
+      };
+      lastErrorDetail = errJson?.error?.message || errJson?.error?.status || '';
+    } catch {
+      lastErrorDetail = '';
+    }
+
+    console.error(
+      `[Kalorik AI] Model ${model} failed with HTTP ${attempt.status}: ${lastErrorDetail}`
+    );
+
+    // Retry with fallback model on 404 (model unavailable), 429 (quota), or 5xx (overloaded)
+    if (attempt.status !== 404 && attempt.status !== 429 && attempt.status < 500) {
+      break;
+    }
+  }
+
+  if (!response) {
+    if (lastErrorStatus === 429) {
       throw new AnalyzeHttpError(
         429,
         'AI služba je momentálne vyťažená. Počkaj chvíľu a skús to znova.'
       );
     }
+    const safeDetail = lastErrorDetail
+      ? ` (${lastErrorStatus}: ${lastErrorDetail.slice(0, 140)})`
+      : ` (HTTP ${lastErrorStatus})`;
     throw new AnalyzeHttpError(
       502,
-      'AI analýza je dočasne nedostupná. Skús to prosím o chvíľu znova.'
+      `AI analýza je dočasne nedostupná${safeDetail}`
     );
   }
 
@@ -276,12 +317,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    if (process.env.REQUIRE_AUTH_FOR_AI === 'true') {
+    if (cleanEnvValue(process.env.REQUIRE_AUTH_FOR_AI) === 'true') {
       const authHeader = String(req.headers.authorization || '');
       const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-      const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
-      const supabaseKey =
-        process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '';
+      const supabaseUrl = cleanEnvValue(
+        process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL
+      );
+      const supabaseKey = cleanEnvValue(
+        process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
+      );
 
       if (!token || !supabaseUrl || !supabaseKey) {
         res.status(401).json({ error: 'Pre AI skenovanie sa najprv prihlás.' });
